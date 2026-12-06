@@ -1,4 +1,4 @@
-"""Undervisited Radar: rank the small games most likely to break out in 30 days.
+"""Undervisited Radar: rank small games likeliest to break out within 30 days.
 
 For each snapshot in /input/<id>.in this writes /output/<id>.out holding
 {"ranked": [ids]}: at most 10 games with under 25,000 visits, likeliest
@@ -31,7 +31,8 @@ are picked; if none clears it, the top 3 are picked anyway. These numbers
 were chosen by leave-one-snapshot-out validation on the practice set
 (11 of 12 snapshots at or above the 0.4 bar, mean score 0.72).
 
-Pure standard library; the fitted weights live in weights.json.
+Standard library only; the fitted weights live in weights.json. No
+randomness is used, so identical inputs always produce identical outputs.
 """
 
 import json
