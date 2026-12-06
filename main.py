@@ -43,6 +43,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "weights.json"), encoding="utf-8") as fh:
     W = json.load(fh)
 
+ELIGIBLE_MAX_VISITS = 25000
+BREAKOUT_VISITS = 100000.0
+DRIFT_EMPTY = -0.115
+DRIFT_QUIET_MAX = -0.02
+DRIFT_NORMAL_MAX = 0.10
+CAP_QUIET = 4
+CAP_NORMAL = 6
+CAP_VIRAL = 10
+RIDGE_PICK_FLOOR = -1.3
+FALLBACK_PICKS = 3
+
 
 def med(xs):
     return statistics.median(xs) if xs else 0.0
@@ -96,7 +107,7 @@ def features(g):
     last7 = sum(dv[-7:]) / min(7, n)
     first7 = sum(dv[:7]) / 7
     prev4 = sum(dv[-7:-3]) / 4 if n >= 7 else last3
-    need = max(100000.0 - v, 1.0)
+    need = max(BREAKOUT_VISITS - v, 1.0)
     lvl, sl = wls(dv)
     lvl7, sl7 = wls(dv[-7:], 3.0)
     slc = max(min(sl, 0.35), -0.3)
@@ -160,17 +171,25 @@ def platform_drift(games):
     ds = []
     for g in games:
         dv = g.get("daily_visits", [])
-        if float(g.get("visits", 0)) >= 25000 and len(dv) >= 14 and sum(dv[:7]) > 0:
+        if float(g.get("visits", 0)) >= ELIGIBLE_MAX_VISITS and len(dv) >= 14 and sum(dv[:7]) > 0:
             ds.append(math.log((sum(dv[7:]) + 1) / (sum(dv[:7]) + 1)))
     return statistics.median(ds) if ds else 0.0
+
+
+def pick_cap(drift):
+    if drift < DRIFT_QUIET_MAX:
+        return CAP_QUIET
+    if drift < DRIFT_NORMAL_MAX:
+        return CAP_NORMAL
+    return CAP_VIRAL
 
 
 def solve(snapshot):
     games = snapshot.get("games", [])
     drift = platform_drift(games)
-    if drift < -0.115:
+    if drift < DRIFT_EMPTY:
         return []
-    elig = [g for g in games if float(g.get("visits", 0)) < 25000]
+    elig = [g for g in games if float(g.get("visits", 0)) < ELIGIBLE_MAX_VISITS]
     if not elig:
         return []
     scored = []
@@ -187,10 +206,9 @@ def solve(snapshot):
     zr = zscores(1)
     zg = zscores(2)
     ranked = sorted(scored, key=lambda s: (-(zr[s[0]] + zg[s[0]]), -s[1], s[0]))
-    kmax = 4 if drift < -0.02 else 6 if drift < 0.10 else 10
-    picks = [s[0] for s in ranked if s[1] > -1.3][:kmax]
+    picks = [s[0] for s in ranked if s[1] > RIDGE_PICK_FLOOR][: pick_cap(drift)]
     if not picks:
-        picks = [s[0] for s in ranked[:3]]
+        picks = [s[0] for s in ranked[:FALLBACK_PICKS]]
     return picks
 
 
